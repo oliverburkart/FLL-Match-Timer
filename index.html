@@ -59,7 +59,7 @@
         button:hover { opacity: 0.9; }
         button.secondary { background-color: #444; }
         .timer-display {
-            font-size. 4rem;
+            font-size: 4rem;
             font-weight: bold;
             margin: 20px 0;
             font-family: monospace;
@@ -119,7 +119,7 @@
                 <button onclick="resetMatch()" style="background-color: var(--red);">RESET (02:30)</button>
                 <button onclick="enableAudio()" class="secondary">🔊 Enable Arena Audio</button>
             </div>
-            <div id="remote-controls">
+            <div id="remote-controls" class="hidden">
                 <p id="remote-status-text" style="color: #aaa;">Connected to TV display</p>
                 <button onclick="startMatch()" style="background-color: var(--green);">START MATCH</button>
                 <button onclick="pauseMatch()" style="background-color: #d39e00;">PAUSE</button>
@@ -169,7 +169,6 @@
                 currentRoomCode = Math.floor(1000 + Math.random() * 9000).toString();
                 document.getElementById("room-code-display").textContent = currentRoomCode;
                 
-                // Initialize room in Firestore with exactly 150 seconds (02:30)
                 await setDoc(doc(db, "rooms", currentRoomCode), {
                     timeLeft: MATCH_DURATION,
                     running: false,
@@ -179,7 +178,6 @@
                 document.getElementById("view-mode-select").classList.add("hidden");
                 document.getElementById("view-host-setup").classList.remove("hidden");
                 
-                // Auto transition host to dashboard after 2 seconds
                 setTimeout(() => {
                     document.getElementById("view-host-setup").classList.add("hidden");
                     document.getElementById("view-timer-dashboard").classList.remove("hidden");
@@ -223,7 +221,6 @@
                     const data = docSnap.data();
                     updateDisplayTime(data.timeLeft);
 
-                    // Only the host manages the single authoritative timer interval to prevent drift
                     if (isHost) {
                         if (data.running && !timerInterval) {
                             startHostInterval();
@@ -275,6 +272,9 @@
         };
 
         function updateDisplayTime(seconds) {
+            if (typeof seconds !== 'number' || isNaN(seconds)) {
+                seconds = 150;
+            }
             const mins = Math.floor(seconds / 60);
             const secs = seconds % 60;
             document.getElementById("timer-clock").textContent = 

@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FLL Match Timer & Remote Sync</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .timer-font { font-family: 'Chakra Petch', sans-serif; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-between selection:bg-orange-500 selection:text-white">
+
+    <!-- TOP HEADER BAR -->
+    <header class="w-full bg-slate-900/80 backdrop-blur-md border-b border-slate-800 px-6 py-4 flex justify-between items-center z-10">
+        <div class="flex items-center gap-3">
+            <div class="bg-orange-600 text-white p-2 rounded-xl font-black text-xl tracking-wider px-3 shadow-lg shadow-orange-600/30">FLL</div>
+            <div>
+                <h1 class="font-bold text-lg tracking-tight">FIRST LEGO League Timer</h1>
+                <p id="connection-status" class="text-xs text-slate-400">Connecting to Firebase...</p>
+            </div>
+        </div>
+        <div id="room-badge" class="hidden bg-slate-800/90 border border-slate-700 px-4 py-2 rounded-xl flex items-center gap-3">
+            <span class="text-xs text-slate-400 uppercase tracking-widest font-semibold">Room Code</span>
+            <span id="active-room-display" class="font-mono text-orange-400 font-bold text-lg">----</span>
+            <button onclick="leaveRoom()" class="text-xs bg-slate-700 hover:bg-slate-600 text-slate-200 px-2.5 py-1 rounded-lg transition">Disconnect</button>
+        </div>
+    </header>
+
+    <!-- MAIN VIEW CONTAINER -->
+    <main class="w-full max-w-6xl flex-1 flex flex-col items-center justify-center p-6">
+
+        <!-- VIEW 1: ROLE SELECTOR -->
+        <div id="view-role-select" class="w-full max-w-xl bg-slate-900 border border-slate-800 p-8 rounded-3xl shadow-2xl text-center space-y-8">
+            <div class="space-y-2">
+                <h2 class="text-3xl font-extrabold tracking-tight">Select Screen Mode</h2>
+                <p class="text-slate-400 text-sm">Choose how this device will participate in the match arena.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <button onclick="selectRole('tv')" class="group p-6 bg-slate-800/60 hover:bg-orange-600/10 border border-slate-700 hover:border-orange-500 rounded-2xl transition flex flex-col items-center text-center space-y-3">
+                    <div class="p-4 bg-orange-500/10 group-hover:bg-orange-500 text-orange-400 group-hover:text-white rounded-xl transition">
+                        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-lg">Main Display (TV)</h3>
+                        <p class="text-xs text-slate-400 mt-1">Show giant timer and play official arena sounds.</p>
+                    </div>
+                </button>
+                <button onclick="selectRole('remote')" class="group p-6 bg-slate-800/60 hover:bg-blue-600/10 border border-slate-700 hover:border-blue-500 rounded-2xl transition flex flex-col items-center text-center space-y-3">
+                    <div class="p-4 bg-blue-500/10 group-hover:bg-blue-500 text-blue-400 group-hover:text-white rounded-xl transition">
+                        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-lg">Remote Controller</h3>
+                        <p class="text-xs text-slate-400 mt-1">Control match countdown from your phone or tablet.</p>
+                    </div>
+                </button>
+            </div>
+        </div>
+
+        <!-- VIEW 2: REMOTE PIN ENTRY -->
+        <div id="view-remote-join" class="hidden w-full max-w-md bg-slate-900 border border-slate-800 p-8 rounded-3xl shadow-2xl text-center space-y-6">
+            <div class="space-y-2">
+                <h2 class="text-2xl font-extrabold tracking-tight">Enter Room Code</h2>
+                <p class="text-slate-400 text-sm">Type the 4-digit code shown on the TV display.</p>
+            </div>
+            <div class="flex justify-center gap-3">
+                <input type="text" id="pin-input" maxlength="4" placeholder="1234" class="w-48 text-center text-4xl font-mono tracking-widest bg-slate-950 border border-slate-700 rounded-2xl py-3 focus:outline-none focus:border-orange-500 text-orange-400 placeholder:text-slate-700">
+            </div>
+            <div class="flex gap-3">
+                <button onclick="backToRoleSelect()" class="flex-1 bg-slate-800 hover:bg-slate-700 font-semibold py-3 rounded-xl transition text-sm">Back</button>
+                <button onclick="joinRoom()" class="flex-1 bg-orange-600 hover:bg-orange-500 text-white font-bold py-3 rounded-xl transition shadow-lg shadow-orange-600/30">Connect</button>
+            </div>
+            <p id="join-error" class="text-xs text-red-400 h-4"></p>
+        </div>
+
+        <!-- VIEW 3: MAIN TV DISPLAY -->
+        <div id="view-tv-display" class="hidden w-full flex-1 flex flex-col items-center justify-center transition-colors duration-500 rounded-3xl p-8 bg-slate-900/40 border border-slate-800/80 shadow-2xl relative overflow-hidden" id="tv-bg-container">
+            <!-- Top status info -->
+            <div class="absolute top-6 left-8 flex items-center gap-4">
+                <div class="bg-slate-900/80 border border-slate-700/50 backdrop-blur px-5 py-2.5 rounded-2xl flex items-center gap-3">
+                    <span class="text-xs text-slate-400 uppercase tracking-widest">Room Pin</span>
+                    <span id="tv-room-code" class="text-2xl font-mono font-black text-orange-400 tracking-wider">----</span>
+                </div>
+                <div id="status-badge" class="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-slate-800 text-slate-300">Ready</div>
+            </div>
+
+            <div class="absolute top-6 right-8">
+                <button onclick="toggleAudioPrompt()" id="audio-toggle-btn" class="bg-orange-600/20 border border-orange-500/40 hover:bg-orange-600/30 text-orange-300 px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-2">
+                    🔊 Enable Arena Audio
+                </button>
+            </div>
+
+            <!-- Giant Timer Display -->
+            <div class="my-auto text-center space-y-4">
+                <div id="timer-display" class="timer-font text-[14vw] sm:text-[13rem] font-extrabold tracking-tight text-white drop-shadow-[0_10px_30px_rgba(0,0,0,0.8)] leading-none">
+                    02:30
+                </div>
+                <div id="timer-subtext" class="text-lg sm:text-2xl font-medium text-slate-400 tracking-wide uppercase">
+                    FIRST LEGO League Match Timer
+                </div>
+            </div>
+
+            <!-- TV On-screen local fallback controls -->
+            <div class="absolute bottom-6 flex gap-4">
+                <button onclick="localStartMatch()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-6 py-3 rounded-2xl shadow-lg transition">Start Match</button>
+                <button onclick="localPauseMatch()" class="bg-amber-600 hover:bg-amber-500 text-white font-bold px-6 py-3 rounded-2xl shadow-lg transition">Pause</button>
+                <button onclick="localResetMatch()" class="bg-rose-600 hover:bg-rose-500 text-white font-bold px-6 py-3 rounded-2xl shadow-lg transition">Reset</button>
+            </div>
+        </div>
+
+        <!-- VIEW 4: REMOTE CONTROLLER INTERFACE -->
+        <div id="view-remote-control" class="hidden w-full max-w-md bg-slate-900 border border-slate-800 p-8 rounded-3xl shadow-2xl space-y-6 text-center">
+            <div class="space-y-1">
+                <h2 class="text-2xl font-extrabold tracking-tight">Match Controller</h2>
+                <p id="remote-status-text" class="text-xs text-slate-400 uppercase tracking-widest font-semibold">Connected to Room</p>
+            </div>
+
+            <div class="bg-slate-950 border border-slate-800 py-6 rounded-2xl shadow-inner">
+                <div id="remote-timer-display" class="timer-font text-7xl font-extrabold tracking-tight text-white">02:30</div>
+                <div id="remote-state-badge" class="mt-2 inline-block px-3 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300">STANDBY</div>
+            </div>
+
+            <!-- Control Action Buttons -->
+            <div class="grid grid-cols-1 gap-4">
+                <button onclick="remoteCommand('START')" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xl py-5 rounded-2xl shadow-xl shadow-emerald-600/20 transition flex items-center justify-center gap-3">
+                    <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> START MATCH
+                </button>
+                <div class="grid grid-cols-2 gap-4">
+                    <button onclick="remoteCommand('PAUSE')" class="bg-amber-600 hover:bg-amber-500 text-white font-bold py-4 rounded-2xl shadow-lg shadow-amber-600/20 transition flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg> PAUSE
+                    </button>
+                    <button onclick="remoteCommand('RESET')" class="bg-rose-600 hover:bg-rose-500 text-white font-bold py-4 rounded-2xl shadow-lg shadow-rose-600/20 transition flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg> RESET
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="w-full text-center py-4 text-xs text-slate-500 border-t border-slate-900">
+        FIRST LEGO League Match Timer • Web Real-Time Sync
+    </footer>
+
+    <!-- FIREBASE & APP LOGIC -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+
+        // --- FIREBASE CONFIG (EDIT OR USE YOUR CONFIG) ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyATeG3bsNBddAZ0aOmBfzfwVgVQjxaFUJI",
+            authDomain: "fll-match-timer.firebaseapp.com",
+            projectId: "fll-match-timer",
+            storageBucket: "fll-match-timer.firebasestorage.app",
+            messagingSenderId: "20525551871",
+            appId: "1:20525551871:web:c43f74ed3ded95b7a87cca"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        let currentRoomCode = null;
+        let unsubscribeRoom = null;
+        let userRole = null; // 'tv' or 'remote'
+        let timerInterval = null;
+        
+        // Match Timer State Model stored in Firestore
+        // state: 'STANDBY', 'RUNNING', 'PAUSED', 'ENDED'
+        // duration: 150 seconds (2:30)
+        let roomState = {
+            state: 'STANDBY',
+            endTime: null,
+            pausedRemaining: 150000
+        };
+
+        const MATCH_DURATION_MS = 150000; // 2 minutes 30 seconds
+
+        // Auth init
+        signInAnonymously(auth).then(() => {
+            document.getElementById('connection-status').textContent = 'Connected to Firebase';
+            document.getElementById('connection-status').className = 'text-xs text-emerald-400 font-medium';
+        }).catch(err => {
+            console.error('Auth error:', err);
+            document.getElementById('connection-status').textContent = 'Firebase Connection Failed';
+            document.getElementById('connection-status').className = 'text-xs text-rose-400 font-medium';
+        });
+
+        // --- AUDIO SYNTHESIZER (WEB AUDIO API) ---
+        let audioCtx = null;
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function toggleAudioPrompt() {
+            initAudio();
+            const btn = document.getElementById('audio-toggle-btn');
+            btn.textContent = '🔊 Arena Audio Active';
+            btn.className = 'bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 px-4 py-2 rounded-xl text-xs font-semibold';
+        }
+
+        function playSound(type) {
+            if (!audioCtx) return;
+            try {
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                if (type === 'start') {
+                    // Start Fanfare chime
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.exponentialRampToValueAtTime(880, now + 0.4);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.5);
+                    osc.start(now);
+                    osc.stop(now + 0.5);
+                } else if (type === 'warning') {
+                    // 30-sec warning pulse
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(587.33, now); // D5
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.25);
+                    osc.start(now);
+                    osc.stop(now + 0.25);
+                } else if (type === 'end') {
+                    // End Buzzer
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.setValueAtTime(110, now + 0.2);
+                    gain.gain.setValueAtTime(0.4, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.8);
+                    osc.start(now);
+                    osc.stop(now + 0.8);
+                }
+            } catch(e) {
+                console.error("Audio playback error:", e);
+            }
+        }
+
+        // --- NAVIGATION & ROLE SELECTION ---
+        window.selectRole = async function(role) {
+            userRole = role;
+            if (role === 'tv') {
+                // Generate random 4 digit code
+                currentRoomCode = Math.floor(1000 + Math.random() * 9000).toString();
+                await createRoomInFirestore(currentRoomCode);
+                
+                document.getElementById('view-role-select').classList.add('hidden');
+                document.getElementById('view-tv-display').classList.remove('hidden');
+                document.getElementById('room-badge').classList.remove('hidden');
+                document.getElementById('active-room-display').textContent = currentRoomCode;
+                document.getElementById('tv-room-code').textContent = currentRoomCode;
+                
+                listenToRoom(currentRoomCode);
+            } else {
+                document.getElementById('view-role-select').classList.add('hidden');
+                document.getElementById('view-remote-join').classList.remove('hidden');
+            }
+        }
+
+        window.backToRoleSelect = function() {
+            document.getElementById('view-remote-join').classList.add('hidden');
+            document.getElementById('view-role-select').classList.remove('hidden');
+        }
+
+        window.joinRoom = async function() {
+            const pin = document.getElementById('pin-input').value.trim();
+            const errEl = document.getElementById('join-error');
+            if (pin.length !== 4) {
+                errEl.textContent = 'Please enter a valid 4-digit code.';
+                return;
+            }
+            
+            const docRef = doc(db, "rooms", pin);
+            const docSnap = await getDoc(docRef);
+            if (!docSnap.exists()) {
+                errEl.textContent = 'Room not found. Check code on TV.';
+                return;
+            }
+
+            currentRoomCode = pin;
+            document.getElementById('view-remote-join').classList.add('hidden');
+            document.getElementById('view-remote-control').classList.remove('hidden');
+            document.getElementById('room-badge').classList.remove('hidden');
+            document.getElementById('active-room-display').textContent = currentRoomCode;
+
+            listenToRoom(currentRoomCode);
+        }
+
+        window.leaveRoom = function() {
+            if (unsubscribeRoom) unsubscribeRoom();
+            currentRoomCode = null;
+            if (timerInterval) clearInterval(timerInterval);
+            
+            document.getElementById('view-tv-display').classList.add('hidden');
+            document.getElementById('view-remote-control').classList.add('hidden');
+            document.getElementById('view-remote-join').classList.add('hidden');
+            document.getElementById('room-badge').classList.add('hidden');
+            document.getElementById('view-role-select').classList.remove('hidden');
+            document.getElementById('pin-input').value = '';
+        }
+
+        // --- FIRESTORE SYNC ---
+        async function createRoomInFirestore(code) {
+            const initialData = {
+                state: 'STANDBY',
+                endTime: null,
+                pausedRemaining: MATCH_DURATION_MS,
+                updatedAt: Date.now()
+            };
+            await setDoc(doc(db, "rooms", code), initialData);
+        }
+
+        function listenToRoom(code) {
+            unsubscribeRoom = onSnapshot(doc(db, "rooms", code), (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    roomState = data;
+                    updateUIFromState();
+                }
+            });
+        }
+
+        async function updateRoomStateInFirestore(newStateUpdates) {
+            if (!currentRoomCode) return;
+            const docRef = doc(db, "rooms", currentRoomCode);
+            await updateDoc(docRef, {
+                ...newStateUpdates,
+                updatedAt: Date.now()
+            });
+        }
+
+        // --- TIMER ENGINE & UI RENDERER ---
+        function updateUIFromState() {
+            // Calculate current remaining time
+            let remaining = 0;
+            const now = Date.now();
+
+            if (roomState.state === 'STANDBY') {
+                remaining = MATCH_DURATION_MS;
+            } else if (roomState.state === 'RUNNING') {
+                remaining = roomState.endTime - now;
+                if (remaining <= 0) {
+                    remaining = 0;
+                    if (userRole === 'tv' && roomState.state !== 'ENDED') {
+                        updateRoomStateInFirestore({ state: 'ENDED', pausedRemaining: 0 });
+                        playSound('end');
+                    }
+                }
+            } else if (roomState.state === 'PAUSED' || roomState.state === 'ENDED') {
+                remaining = roomState.pausedRemaining;
+            }
+
+            // Format mm:ss
+            const totalSecs = Math.max(0, Math.ceil(remaining / 1000));
+            const mins = Math.floor(totalSecs / 60);
+            const secs = totalSecs % 60;
+            const timeString = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+            // Update DOM elements
+            document.getElementById('timer-display').textContent = timeString;
+            document.getElementById('remote-timer-display').textContent = timeString;
+
+            // Update badges & styles
+            updateVisualThemes(roomState.state, totalSecs);
+
+            // Manage ticker loop
+            if (roomState.state === 'RUNNING' && !timerInterval) {
+                startTickerLoop();
+            } else if (roomState.state !== 'RUNNING' && timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+        }
+
+        function startTickerLoop() {
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                if (roomState.state === 'RUNNING') {
+                    updateUIFromState();
+                }
+            }, 200);
+        }
+
+        function updateVisualThemes(state, totalSecs) {
+            const tvContainer = document.getElementById('view-tv-display');
+            const statusBadge = document.getElementById('status-badge');
+            const remoteBadge = document.getElementById('remote-state-badge');
+
+            // Theme classes
+            tvContainer.className = "w-full flex-1 flex flex-col items-center justify-center transition-colors duration-500 rounded-3xl p-8 shadow-2xl relative overflow-hidden border ";
+            
+            let statusText = state;
+            let badgeColor = "bg-slate-800 text-slate-300";
+
+            if (state === 'STANDBY') {
+                tvContainer.classList.add('bg-slate-900/40', 'border-slate-800/80');
+                statusBadge.textContent = "READY TO START";
+                remoteBadge.textContent = "STANDBY";
+            } else if (state === 'RUNNING') {
+                if (totalSecs <= 30) {
+                    // Endgame yellow/red alert zone
+                    tvContainer.classList.add('bg-amber-950/40', 'border-amber-600/50');
+                    statusBadge.textContent = "⚠️ ENDGAME (LAST 30 SECONDS)";
+                    statusBadge.className = "px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-amber-600 text-white animate-pulse";
+                } else {
+                    tvContainer.classList.add('bg-emerald-950/30', 'border-emerald-600/40');
+                    statusBadge.textContent = "🟢 MATCH IN PROGRESS";
+                    statusBadge.className = "px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-emerald-600 text-white";
+                }
+                remoteBadge.textContent = "RUNNING";
+                remoteBadge.className = "mt-2 inline-block px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-400";
+            } else if (state === 'PAUSED') {
+                tvContainer.classList.add('bg-slate-900/60', 'border-amber-600/30');
+                statusBadge.textContent = "⏸️ MATCH PAUSED";
+                statusBadge.className = "px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-amber-600/20 text-amber-300";
+                remoteBadge.textContent = "PAUSED";
+                remoteBadge.className = "mt-2 inline-block px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-400";
+            } else if (state === 'ENDED') {
+                tvContainer.classList.add('bg-rose-950/40', 'border-rose-600/50');
+                statusBadge.textContent = "🛑 MATCH ENDED";
+                statusBadge.className = "px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-rose-600 text-white";
+                remoteBadge.textContent = "ENDED";
+                remoteBadge.className = "mt-2 inline-block px-3 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-400";
+            }
+        }
+
+        // --- COMMAND HANDLERS (TV & REMOTE) ---
+        window.localStartMatch = function() { remoteCommand('START'); }
+        window.localPauseMatch = function() { remoteCommand('PAUSE'); }
+        window.localResetMatch = function() { remoteCommand('RESET'); }
+
+        window.remoteCommand = async function(cmd) {
+            initAudio(); // Ensure audio context unlocks on user gesture
+            const now = Date.now();
+
+            if (cmd === 'START') {
+                let remaining = MATCH_DURATION_MS;
+                if (roomState.state === 'PAUSED') {
+                    remaining = roomState.pausedRemaining;
+                }
+                const newEndTime = now + remaining;
+                playSound('start');
+                await updateRoomStateInFirestore({
+                    state: 'RUNNING',
+                    endTime: newEndTime
+                });
+            } else if (cmd === 'PAUSE') {
+                if (roomState.state === 'RUNNING') {
+                    const remaining = Math.max(0, roomState.endTime - now);
+                    await updateRoomStateInFirestore({
+                        state: 'PAUSED',
+                        pausedRemaining: remaining
+                    });
+                }
+            } else if (cmd === 'RESET') {
+                await updateRoomStateInFirestore({
+                    state: 'STANDBY',
+                    endTime: null,
+                    pausedRemaining: MATCH_DURATION_MS
+                });
+            }
+        }
+    </script>
+
+</body>
+</html>
